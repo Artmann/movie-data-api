@@ -5,6 +5,7 @@ import type { TmdbEpisode, TmdbSeasonDetails } from "../types/tmdb";
 function transformEpisode(tmdb: TmdbEpisode): Episode {
   return {
     episodeNumber: tmdb.episode_number,
+    airDate: tmdb.air_date || null,
     title: tmdb.name ?? "",
     overview: tmdb.overview ?? "",
     runtime: tmdb.runtime ?? null,

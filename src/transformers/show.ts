@@ -1,16 +1,14 @@
+import { genreNames, genreNamesFromIds } from "../lib/genre-names";
 import { buildImageUrl } from "../lib/image-url";
 import { parseYear } from "../lib/year";
 import type { Show } from "../types/api";
-import type { TmdbGenre, TmdbShowDetails, TmdbShowSearchItem } from "../types/tmdb";
+import type { TmdbShowDetails, TmdbShowSearchItem } from "../types/tmdb";
 import { pickTrailerUrl } from "./trailer";
-
-function genreNames(genres: TmdbGenre[] | undefined): string[] {
-  return (genres ?? []).map((g) => g.name);
-}
 
 export function transformShowDetails(tmdb: TmdbShowDetails): Show {
   return {
     id: String(tmdb.id),
+    imdbId: tmdb.external_ids?.imdb_id || null,
     title: tmdb.name,
     year: parseYear(tmdb.first_air_date),
     overview: tmdb.overview ?? "",
@@ -23,13 +21,17 @@ export function transformShowDetails(tmdb: TmdbShowDetails): Show {
   };
 }
 
-export function transformShowSearchItem(tmdb: TmdbShowSearchItem): Show {
+export function transformShowSearchItem(
+  tmdb: TmdbShowSearchItem,
+  genres: Map<number, string>,
+): Show {
   return {
     id: String(tmdb.id),
+    imdbId: null,
     title: tmdb.name,
     year: parseYear(tmdb.first_air_date),
     overview: tmdb.overview ?? "",
-    genres: [],
+    genres: genreNamesFromIds(tmdb.genre_ids, genres),
     rating: tmdb.vote_average ?? null,
     posterUrl: buildImageUrl(tmdb.poster_path, "poster"),
     backdropUrl: buildImageUrl(tmdb.backdrop_path, "backdrop"),

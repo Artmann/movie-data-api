@@ -4,62 +4,21 @@ import { transformMovieDetails, transformMovieSearchItem } from "../transformers
 import { transformSeasonDetails } from "../transformers/season";
 import { transformShowDetails, transformShowSearchItem } from "../transformers/show";
 import type { Movie, Season, Show } from "../types/api";
+import type { MediaKind } from "../types/tmdb";
+import { type CacheResult, fetchWithCache, getCacheStub, MAX_STALE_MS, TTL } from "./cache";
 import * as tmdb from "./tmdb";
 
-export type CacheStatus = "HIT" | "MISS" | "STALE";
-
-export interface CacheResult<T> {
-  value: T;
-  cacheStatus: CacheStatus;
-}
-
-const DAY_SECONDS = 24 * 60 * 60;
-const WEEK_SECONDS = 7 * DAY_SECONDS;
-const MAX_STALE_MS = 30 * DAY_SECONDS * 1000;
-
-const TTL = {
-  details: WEEK_SECONDS,
-  search: DAY_SECONDS,
-} as const;
-
-function getCacheStub(env: Env) {
-  const id = env.METADATA_CACHE.idFromName("global");
-  return env.METADATA_CACHE.get(id);
-}
-
-async function fetchWithCache<T>(
-  env: Env,
-  key: string,
-  ttlSeconds: number,
-  loader: () => Promise<T | null>,
-): Promise<CacheResult<T | null>> {
-  const cache = getCacheStub(env);
-  const now = Date.now();
-  const cached = await cache.get(key);
-
-  if (cached && cached.expiresAt > now) {
-    return { value: JSON.parse(cached.value) as T, cacheStatus: "HIT" };
-  }
-
-  try {
-    const fresh = await loader();
-    if (fresh !== null) {
-      await cache.put(key, JSON.stringify(fresh), ttlSeconds);
-    }
-    return { value: fresh, cacheStatus: "MISS" };
-  } catch (err) {
-    if (err instanceof UpstreamError && cached && now - cached.fetchedAt < MAX_STALE_MS) {
-      return { value: JSON.parse(cached.value) as T, cacheStatus: "STALE" };
-    }
-    throw err;
-  }
+interface SearchResults<T> {
+  items: T[];
+  // False when part of the data could not be loaded, so the results are not worth caching.
+  isComplete: boolean;
 }
 
 async function fetchSearchWithCache<T>(
   env: Env,
   key: string,
   ttlSeconds: number,
-  loader: () => Promise<T[]>,
+  loader: () => Promise<SearchResults<T>>,
 ): Promise<CacheResult<T[]>> {
   const cache = getCacheStub(env);
   const now = Date.now();
@@ -70,17 +29,39 @@ async function fetchSearchWithCache<T>(
   }
 
   try {
-    const fresh = await loader();
-    if (fresh.length > 0) {
-      await cache.put(key, JSON.stringify(fresh), ttlSeconds);
+    const { items, isComplete } = await loader();
+    if (items.length > 0 && isComplete) {
+      await cache.put(key, JSON.stringify(items), ttlSeconds);
     }
-    return { value: fresh, cacheStatus: "MISS" };
+    return { value: items, cacheStatus: "MISS" };
   } catch (err) {
     if (err instanceof UpstreamError && cached && now - cached.fetchedAt < MAX_STALE_MS) {
       return { value: JSON.parse(cached.value) as T[], cacheStatus: "STALE" };
     }
     throw err;
   }
+}
+
+async function withGenreNames<Raw, Item>(
+  env: Env,
+  kind: MediaKind,
+  results: Raw[],
+  transform: (raw: Raw, genreNames: Map<number, string>) => Item,
+): Promise<SearchResults<Item>> {
+  let genreNames = new Map<number, string>();
+  let isComplete = true;
+
+  if (results.length > 0) {
+    try {
+      genreNames = await tmdb.fetchGenreNames(env, kind);
+    } catch (err) {
+      // Genres are a nice-to-have, so the results are still returned without them.
+      console.error(`${kind} genre lookup failed:`, err);
+      isComplete = false;
+    }
+  }
+
+  return { items: results.map((raw) => transform(raw, genreNames)), isComplete };
 }
 
 export function fetchMovieDetails(env: Env, id: string): Promise<CacheResult<Movie | null>> {
@@ -97,7 +78,7 @@ export function searchMovies(
 ): Promise<CacheResult<Movie[]>> {
   return fetchSearchWithCache(env, cacheKeys.movieSearch(title, year), TTL.search, async () => {
     const raw = await tmdb.searchMovies(env.TMDB_API_KEY, title, year);
-    return raw.results.map(transformMovieSearchItem);
+    return withGenreNames(env, "movie", raw.results, transformMovieSearchItem);
   });
 }
 
@@ -115,7 +96,7 @@ export function searchShows(
 ): Promise<CacheResult<Show[]>> {
   return fetchSearchWithCache(env, cacheKeys.showSearch(title, year), TTL.search, async () => {
     const raw = await tmdb.searchShows(env.TMDB_API_KEY, title, year);
-    return raw.results.map(transformShowSearchItem);
+    return withGenreNames(env, "tv", raw.results, transformShowSearchItem);
   });
 }
 
