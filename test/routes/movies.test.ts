@@ -236,6 +236,36 @@ describe.each([
     expect(store.size).toBe(0);
   });
 
+  it("returns 502 and caches nothing when TMDB answers 404", async () => {
+    mockTmdbFetch([]);
+
+    const app = createApp();
+    const { env, store } = createMockEnv();
+    const res = await app.fetch(new Request(`http://x/movies/${list}`), env);
+
+    expect(res.status).toBe(502);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual({ error: { message: "TMDB returned 404" } });
+    expect(store.size).toBe(0);
+  });
+
+  it("serves the stale list when TMDB answers 404", async () => {
+    mockTmdbFetch(listRoutes);
+
+    const app = createApp();
+    const { env } = createMockEnv();
+    await app.fetch(new Request(`http://x/movies/${list}`), env);
+
+    vi.unstubAllGlobals();
+    mockTmdbFetch([]);
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2 * 60 * 60 * 1000);
+    const res = await app.fetch(new Request(`http://x/movies/${list}`), env);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-cache")).toBe("STALE");
+    expect(await res.json()).toEqual({ results: matrixResults });
+  });
+
   it.each(["0", "501", "1.5", "abc"])("returns 400 when page is %s", async (page) => {
     const app = createApp();
     const { env } = createMockEnv();

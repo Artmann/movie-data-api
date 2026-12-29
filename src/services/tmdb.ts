@@ -62,19 +62,27 @@ export async function searchMovies(
   return result ?? { results: [] };
 }
 
-function listPath(kind: MediaKind, list: TmdbList): string {
-  return list === "popular" ? `/${kind}/popular` : `/trending/${kind}/week`;
+// A list always exists, so a 404 is an upstream failure rather than an empty page.
+async function fetchList<T>(
+  apiKey: string,
+  kind: MediaKind,
+  list: TmdbList,
+  page: number,
+): Promise<T> {
+  const path = list === "popular" ? `/${kind}/popular` : `/trending/${kind}/week`;
+  const result = await fetchTmdb<T>(apiKey, path, { page });
+  if (!result) {
+    throw new UpstreamError("TMDB returned 404");
+  }
+  return result;
 }
 
-export async function listMovies(
+export function listMovies(
   apiKey: string,
   list: TmdbList,
   page: number,
 ): Promise<TmdbMovieSearchResponse> {
-  const result = await fetchTmdb<TmdbMovieSearchResponse>(apiKey, listPath("movie", list), {
-    page,
-  });
-  return result ?? { results: [] };
+  return fetchList<TmdbMovieSearchResponse>(apiKey, "movie", list, page);
 }
 
 export function getMovie(apiKey: string, id: string): Promise<TmdbMovieDetails | null> {
@@ -95,13 +103,12 @@ export async function searchShows(
   return result ?? { results: [] };
 }
 
-export async function listShows(
+export function listShows(
   apiKey: string,
   list: TmdbList,
   page: number,
 ): Promise<TmdbShowSearchResponse> {
-  const result = await fetchTmdb<TmdbShowSearchResponse>(apiKey, listPath("tv", list), { page });
-  return result ?? { results: [] };
+  return fetchList<TmdbShowSearchResponse>(apiKey, "tv", list, page);
 }
 
 export function getShow(apiKey: string, id: string): Promise<TmdbShowDetails | null> {
