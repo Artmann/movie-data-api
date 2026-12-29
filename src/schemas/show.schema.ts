@@ -3,6 +3,7 @@ import { z } from "@hono/zod-openapi";
 export const ShowSchema = z
   .object({
     id: z.string(),
+    imdbId: z.string().nullable(),
     title: z.string(),
     year: z.number().int().nullable(),
     overview: z.string(),
@@ -24,6 +25,7 @@ export const ShowSearchResponseSchema = z
 export const EpisodeSchema = z
   .object({
     episodeNumber: z.number().int(),
+    airDate: z.string().nullable().openapi({ example: "2008-01-20" }),
     title: z.string(),
     overview: z.string(),
     runtime: z.number().int().nullable(),

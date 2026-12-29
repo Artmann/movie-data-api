@@ -2,11 +2,36 @@ import { describe, expect, it } from "vitest";
 import { createApp } from "../../src/app";
 import { createMockEnv } from "../helpers/env";
 import { mockTmdbFetch, pathIs, pathStarts } from "../helpers/fetch-mock";
-import { gotDetails, gotSearch, gotSeason1 } from "../helpers/tmdb-fixtures";
+import { gotDetails, gotSearch, gotSeason1, showGenres } from "../helpers/tmdb-fixtures";
+
+const gotResult = {
+  id: "1399",
+  imdbId: null,
+  title: "Game of Thrones",
+  year: 2011,
+  overview: "Seven noble families...",
+  genres: ["Sci-Fi & Fantasy", "Drama"],
+  rating: 8.4,
+  posterUrl: "https://image.tmdb.org/t/p/w500/got.jpg",
+  backdropUrl: "https://image.tmdb.org/t/p/w1280/got-bg.jpg",
+  trailerUrl: null,
+  numberOfSeasons: 0,
+};
+
+const gotShow = {
+  ...gotResult,
+  imdbId: "tt0903747",
+  overview: "Seven noble families fight for control of Westeros.",
+  trailerUrl: "https://www.youtube.com/watch?v=giYeaKsXnsI",
+  numberOfSeasons: 8,
+};
 
 describe("GET /shows/search", () => {
   it("returns transformed show results", async () => {
-    mockTmdbFetch([{ match: pathIs("/3/search/tv"), body: gotSearch }]);
+    mockTmdbFetch([
+      { match: pathIs("/3/search/tv"), body: gotSearch },
+      { match: pathIs("/3/genre/tv/list"), body: showGenres },
+    ]);
 
     const app = createApp();
     const { env } = createMockEnv();
@@ -14,15 +39,22 @@ describe("GET /shows/search", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("x-cache")).toBe("MISS");
+    expect(await res.json()).toEqual({ results: [gotResult] });
+  });
 
-    const body = (await res.json()) as { results: Array<Record<string, unknown>> };
-    expect(body.results).toHaveLength(1);
-    expect(body.results[0]).toMatchObject({
-      id: "1399",
-      title: "Game of Thrones",
-      year: 2011,
-      numberOfSeasons: 0,
-    });
+  it("returns results without genres when the genre list fails", async () => {
+    mockTmdbFetch([
+      { match: pathIs("/3/search/tv"), body: gotSearch },
+      { match: pathIs("/3/genre/tv/list"), body: {}, status: 500 },
+    ]);
+
+    const app = createApp();
+    const { env, store } = createMockEnv();
+    const res = await app.fetch(new Request("http://x/shows/search?title=thrones"), env);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ results: [{ ...gotResult, genres: [] }] });
+    expect(store.size).toBe(0);
   });
 
   it("returns 400 when title is missing", async () => {
@@ -45,16 +77,34 @@ describe("GET /shows/{id}", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("public, max-age=604800");
 
-    const body = (await res.json()) as Record<string, unknown>;
-    expect(body).toMatchObject({
-      id: "1399",
-      title: "Game of Thrones",
-      year: 2011,
-      genres: ["Sci-Fi & Fantasy", "Drama"],
-      numberOfSeasons: 8,
-      trailerUrl: "https://www.youtube.com/watch?v=giYeaKsXnsI",
-    });
-    expect(body.runtime).toBeUndefined();
+    expect(await res.json()).toEqual(gotShow);
+  });
+
+  it("requests TMDB with videos and external ids appended", async () => {
+    const fetchMock = mockTmdbFetch([{ match: pathIs("/3/tv/1399"), body: gotDetails }]);
+
+    const app = createApp();
+    const { env } = createMockEnv();
+    await app.fetch(new Request("http://x/shows/1399"), env);
+
+    const url = new URL(String(fetchMock.mock.calls[0]?.[0]));
+    expect(url.searchParams.get("append_to_response")).toBe("videos,external_ids");
+  });
+
+  it.each([
+    { imdb_id: "" },
+    { imdb_id: null },
+    undefined,
+  ])("returns a null imdbId when external ids are %j", async (externalIds) => {
+    mockTmdbFetch([
+      { match: pathIs("/3/tv/1399"), body: { ...gotDetails, external_ids: externalIds } },
+    ]);
+
+    const app = createApp();
+    const { env } = createMockEnv();
+    const res = await app.fetch(new Request("http://x/shows/1399"), env);
+
+    expect(await res.json()).toEqual({ ...gotShow, imdbId: null });
   });
 
   it("returns 404 on unknown id", async () => {
@@ -78,17 +128,29 @@ describe("GET /shows/{id}/seasons/{seasonNumber}", () => {
 
     expect(res.status).toBe(200);
 
-    const body = (await res.json()) as {
-      seasonNumber: number;
-      episodes: Array<Record<string, unknown>>;
-    };
-    expect(body.seasonNumber).toBe(1);
-    expect(body.episodes).toHaveLength(2);
-    expect(body.episodes[0]).toMatchObject({
-      episodeNumber: 1,
-      title: "Winter Is Coming",
-      runtime: 62,
-      stillUrl: "https://image.tmdb.org/t/p/w300/ep1.jpg",
+    expect(await res.json()).toEqual({
+      seasonNumber: 1,
+      name: "Season 1",
+      overview: "Trouble is brewing in the Seven Kingdoms.",
+      posterUrl: "https://image.tmdb.org/t/p/w500/got-s1.jpg",
+      episodes: [
+        {
+          episodeNumber: 1,
+          airDate: "2008-01-20",
+          title: "Winter Is Coming",
+          overview: "Lord Ned Stark is troubled by disturbing reports.",
+          runtime: 62,
+          stillUrl: "https://image.tmdb.org/t/p/w300/ep1.jpg",
+        },
+        {
+          episodeNumber: 2,
+          airDate: null,
+          title: "The Kingsroad",
+          overview: "While Bran remains in a coma...",
+          runtime: 56,
+          stillUrl: "https://image.tmdb.org/t/p/w300/ep2.jpg",
+        },
+      ],
     });
   });
 

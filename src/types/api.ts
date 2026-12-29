@@ -1,5 +1,6 @@
 export interface Movie {
   id: string;
+  imdbId: string | null;
   title: string;
   year: number | null;
   overview: string;
@@ -13,6 +14,7 @@ export interface Movie {
 
 export interface Show {
   id: string;
+  imdbId: string | null;
   title: string;
   year: number | null;
   overview: string;
@@ -26,6 +28,7 @@ export interface Show {
 
 export interface Episode {
   episodeNumber: number;
+  airDate: string | null;
   title: string;
   overview: string;
   runtime: number | null;

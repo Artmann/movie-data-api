@@ -2,11 +2,59 @@ import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../../src/app";
 import { createMockEnv } from "../helpers/env";
 import { mockTmdbFetch, pathIs, pathStarts } from "../helpers/fetch-mock";
-import { matrixDetails, matrixSearch } from "../helpers/tmdb-fixtures";
+import { matrixDetails, matrixSearch, movieGenres } from "../helpers/tmdb-fixtures";
+
+const searchRoutes = [
+  { match: pathIs("/3/search/movie"), body: matrixSearch },
+  { match: pathIs("/3/genre/movie/list"), body: movieGenres },
+];
+
+const matrixResults = [
+  {
+    id: "603",
+    imdbId: null,
+    title: "The Matrix",
+    year: 1999,
+    overview: "A computer hacker...",
+    runtime: null,
+    genres: ["Action", "Science Fiction"],
+    rating: 8.2,
+    posterUrl: "https://image.tmdb.org/t/p/w500/matrix-poster.jpg",
+    backdropUrl: "https://image.tmdb.org/t/p/w1280/matrix-backdrop.jpg",
+    trailerUrl: null,
+  },
+  {
+    id: "604",
+    imdbId: null,
+    title: "The Matrix Reloaded",
+    year: 2003,
+    overview: "Neo returns...",
+    runtime: null,
+    genres: ["Action"],
+    rating: 7.2,
+    posterUrl: "https://image.tmdb.org/t/p/w500/reloaded.jpg",
+    backdropUrl: null,
+    trailerUrl: null,
+  },
+];
+
+const matrixMovie = {
+  id: "603",
+  imdbId: "tt0133093",
+  title: "The Matrix",
+  year: 1999,
+  overview: "A computer hacker learns about the true nature of reality.",
+  runtime: 136,
+  genres: ["Action", "Science Fiction"],
+  rating: 8.2,
+  posterUrl: "https://image.tmdb.org/t/p/w500/matrix-poster.jpg",
+  backdropUrl: "https://image.tmdb.org/t/p/w1280/matrix-backdrop.jpg",
+  trailerUrl: "https://www.youtube.com/watch?v=vKQi3bBA1y8",
+};
 
 describe("GET /movies/search", () => {
-  it("returns transformed results", async () => {
-    mockTmdbFetch([{ match: pathIs("/3/search/movie"), body: matrixSearch }]);
+  it("returns transformed results with genre names", async () => {
+    mockTmdbFetch(searchRoutes);
 
     const app = createApp();
     const { env } = createMockEnv();
@@ -15,19 +63,43 @@ describe("GET /movies/search", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("public, max-age=86400");
     expect(res.headers.get("x-cache")).toBe("MISS");
+    expect(await res.json()).toEqual({ results: matrixResults });
+  });
 
-    const body = (await res.json()) as { results: Array<Record<string, unknown>> };
-    expect(body.results).toHaveLength(2);
-    expect(body.results[0]).toMatchObject({
-      id: "603",
-      title: "The Matrix",
-      year: 1999,
-      posterUrl: "https://image.tmdb.org/t/p/w500/matrix-poster.jpg",
-      backdropUrl: "https://image.tmdb.org/t/p/w1280/matrix-backdrop.jpg",
-      trailerUrl: null,
-      genres: [],
-      runtime: null,
+  it("looks up the genre list once across different searches", async () => {
+    const fetchMock = mockTmdbFetch(searchRoutes);
+
+    const app = createApp();
+    const { env } = createMockEnv();
+    await app.fetch(new Request("http://x/movies/search?title=matrix"), env);
+    const res = await app.fetch(new Request("http://x/movies/search?title=reloaded"), env);
+
+    expect(await res.json()).toEqual({ results: matrixResults });
+    expect(fetchMock.mock.calls.map((call) => new URL(String(call[0])).pathname)).toEqual([
+      "/3/search/movie",
+      "/3/genre/movie/list",
+      "/3/search/movie",
+    ]);
+  });
+
+  it.each([
+    404, 500,
+  ])("returns results without genres and does not cache them when the genre list is %i", async (status) => {
+    mockTmdbFetch([
+      { match: pathIs("/3/search/movie"), body: matrixSearch },
+      { match: pathIs("/3/genre/movie/list"), body: {}, status },
+    ]);
+
+    const app = createApp();
+    const { env, store } = createMockEnv();
+    const res = await app.fetch(new Request("http://x/movies/search?title=matrix"), env);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      results: matrixResults.map((movie) => ({ ...movie, genres: [] })),
     });
+    expect(store.size).toBe(0);
+    expect(console.error).toHaveBeenCalledWith("movie genre lookup failed:", expect.any(Error));
   });
 
   it("returns empty results on no match", async () => {
@@ -63,7 +135,7 @@ describe("GET /movies/search", () => {
   });
 
   it("caches search results across calls", async () => {
-    const fetchMock = mockTmdbFetch([{ match: pathIs("/3/search/movie"), body: matrixSearch }]);
+    const fetchMock = mockTmdbFetch(searchRoutes);
 
     const app = createApp();
     const { env } = createMockEnv();
@@ -76,7 +148,7 @@ describe("GET /movies/search", () => {
     expect(second.headers.get("x-cache")).toBe("HIT");
     await second.json();
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("does not cache empty results", async () => {
@@ -104,18 +176,17 @@ describe("GET /movies/{id}", () => {
     expect(res.headers.get("cache-control")).toBe("public, max-age=604800");
     expect(res.headers.get("x-cache")).toBe("MISS");
 
-    const body = (await res.json()) as Record<string, unknown>;
-    expect(body).toMatchObject({
-      id: "603",
-      title: "The Matrix",
-      year: 1999,
-      runtime: 136,
-      genres: ["Action", "Science Fiction"],
-      rating: 8.2,
-      posterUrl: "https://image.tmdb.org/t/p/w500/matrix-poster.jpg",
-      backdropUrl: "https://image.tmdb.org/t/p/w1280/matrix-backdrop.jpg",
-      trailerUrl: "https://www.youtube.com/watch?v=vKQi3bBA1y8",
-    });
+    expect(await res.json()).toEqual(matrixMovie);
+  });
+
+  it.each(["", null, undefined])("returns a null imdbId when TMDB sends %j", async (imdbId) => {
+    mockTmdbFetch([{ match: pathIs("/3/movie/603"), body: { ...matrixDetails, imdb_id: imdbId } }]);
+
+    const app = createApp();
+    const { env } = createMockEnv();
+    const res = await app.fetch(new Request("http://x/movies/603"), env);
+
+    expect(await res.json()).toEqual({ ...matrixMovie, imdbId: null });
   });
 
   it("requests TMDB with videos appended", async () => {

@@ -1,10 +1,25 @@
 import type {
+  TmdbGenreListResponse,
   TmdbMovieDetails,
   TmdbMovieSearchResponse,
   TmdbSeasonDetails,
   TmdbShowDetails,
   TmdbShowSearchResponse,
 } from "../../src/types/tmdb";
+
+export const movieGenres: TmdbGenreListResponse = {
+  genres: [
+    { id: 28, name: "Action" },
+    { id: 878, name: "Science Fiction" },
+  ],
+};
+
+export const showGenres: TmdbGenreListResponse = {
+  genres: [
+    { id: 10765, name: "Sci-Fi & Fantasy" },
+    { id: 18, name: "Drama" },
+  ],
+};
 
 export const matrixSearch: TmdbMovieSearchResponse = {
   results: [
@@ -16,6 +31,7 @@ export const matrixSearch: TmdbMovieSearchResponse = {
       poster_path: "/matrix-poster.jpg",
       backdrop_path: "/matrix-backdrop.jpg",
       vote_average: 8.2,
+      genre_ids: [28, 878],
     },
     {
       id: 604,
@@ -25,12 +41,14 @@ export const matrixSearch: TmdbMovieSearchResponse = {
       poster_path: "/reloaded.jpg",
       backdrop_path: null,
       vote_average: 7.2,
+      genre_ids: [999999, 28],
     },
   ],
 };
 
 export const matrixDetails: TmdbMovieDetails = {
   id: 603,
+  imdb_id: "tt0133093",
   title: "The Matrix",
   release_date: "1999-03-30",
   overview: "A computer hacker learns about the true nature of reality.",
@@ -82,6 +100,7 @@ export const gotSearch: TmdbShowSearchResponse = {
       poster_path: "/got.jpg",
       backdrop_path: "/got-bg.jpg",
       vote_average: 8.4,
+      genre_ids: [10765, 18],
     },
   ],
 };
@@ -99,6 +118,7 @@ export const gotDetails: TmdbShowDetails = {
   poster_path: "/got.jpg",
   backdrop_path: "/got-bg.jpg",
   number_of_seasons: 8,
+  external_ids: { imdb_id: "tt0903747" },
   videos: {
     results: [
       {
@@ -118,6 +138,7 @@ export const gotSeason1: TmdbSeasonDetails = {
   episodes: [
     {
       episode_number: 1,
+      air_date: "2008-01-20",
       name: "Winter Is Coming",
       overview: "Lord Ned Stark is troubled by disturbing reports.",
       runtime: 62,
@@ -125,6 +146,7 @@ export const gotSeason1: TmdbSeasonDetails = {
     },
     {
       episode_number: 2,
+      air_date: null,
       name: "The Kingsroad",
       overview: "While Bran remains in a coma...",
       runtime: 56,

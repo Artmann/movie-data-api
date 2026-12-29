@@ -1,10 +1,14 @@
-const VERSION = "v1";
+import type { MediaKind } from "../types/tmdb";
+
+// Bump when the shape of a cached value changes.
+const VERSION = "v2";
 
 function normalizeTitle(title: string): string {
   return title.trim().toLowerCase();
 }
 
 export const cacheKeys = {
+  genres: (kind: MediaKind) => `${VERSION}:${kind}:genres`,
   movieDetails: (id: string) => `${VERSION}:movie:details:${id}`,
   movieSearch: (title: string, year: number | null | undefined) =>
     `${VERSION}:movie:search:${normalizeTitle(title)}:${year ?? ""}`,

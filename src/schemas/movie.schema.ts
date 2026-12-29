@@ -3,6 +3,7 @@ import { z } from "@hono/zod-openapi";
 export const MovieSchema = z
   .object({
     id: z.string(),
+    imdbId: z.string().nullable(),
     title: z.string(),
     year: z.number().int().nullable(),
     overview: z.string(),

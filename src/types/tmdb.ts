@@ -3,6 +3,12 @@ export interface TmdbGenre {
   name: string;
 }
 
+export type MediaKind = "movie" | "tv";
+
+export interface TmdbGenreListResponse {
+  genres: TmdbGenre[];
+}
+
 export interface TmdbVideo {
   key: string;
   site: string;
@@ -32,6 +38,7 @@ export interface TmdbMovieSearchResponse {
 
 export interface TmdbMovieDetails {
   id: number;
+  imdb_id?: string | null;
   title: string;
   release_date?: string | null;
   overview?: string | null;
@@ -68,11 +75,13 @@ export interface TmdbShowDetails {
   poster_path?: string | null;
   backdrop_path?: string | null;
   number_of_seasons?: number;
+  external_ids?: { imdb_id?: string | null };
   videos?: TmdbVideos;
 }
 
 export interface TmdbEpisode {
   episode_number: number;
+  air_date?: string | null;
   name?: string | null;
   overview?: string | null;
   runtime?: number | null;

@@ -1,11 +1,16 @@
 import { UpstreamError } from "../errors/api-error";
+import { cacheKeys } from "../lib/cache-key";
 import type {
+  MediaKind,
+  TmdbGenre,
+  TmdbGenreListResponse,
   TmdbMovieDetails,
   TmdbMovieSearchResponse,
   TmdbSeasonDetails,
   TmdbShowDetails,
   TmdbShowSearchResponse,
 } from "../types/tmdb";
+import { fetchWithCache, TTL } from "./cache";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const TIMEOUT_MS = 5000;
@@ -76,7 +81,7 @@ export async function searchShows(
 
 export function getShow(apiKey: string, id: string): Promise<TmdbShowDetails | null> {
   return fetchTmdb<TmdbShowDetails>(apiKey, `/tv/${id}`, {
-    append_to_response: "videos",
+    append_to_response: "videos,external_ids",
   });
 }
 
@@ -86,4 +91,16 @@ export function getSeason(
   seasonNumber: number,
 ): Promise<TmdbSeasonDetails | null> {
   return fetchTmdb<TmdbSeasonDetails>(apiKey, `/tv/${showId}/season/${seasonNumber}`);
+}
+
+export async function fetchGenreNames(env: Env, kind: MediaKind): Promise<Map<number, string>> {
+  const { value } = await fetchWithCache(env, cacheKeys.genres(kind), TTL.details, async () => {
+    const result = await fetchTmdb<TmdbGenreListResponse>(env.TMDB_API_KEY, `/genre/${kind}/list`);
+    if (!result) {
+      throw new UpstreamError("TMDB returned 404");
+    }
+    return result.genres;
+  });
+
+  return new Map((value ?? []).map((genre: TmdbGenre) => [genre.id, genre.name]));
 }
