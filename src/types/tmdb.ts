@@ -5,6 +5,8 @@ export interface TmdbGenre {
 
 export type MediaKind = "movie" | "tv";
 
+export type TmdbList = "popular" | "trending";
+
 export interface TmdbGenreListResponse {
   genres: TmdbGenre[];
 }

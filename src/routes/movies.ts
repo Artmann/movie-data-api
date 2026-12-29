@@ -4,14 +4,19 @@ import { createRouter } from "../lib/create-router";
 import { ErrorSchema } from "../schemas/error.schema";
 import {
   IdParamSchema,
+  ListQuerySchema,
   MovieSchema,
   MovieSearchResponseSchema,
   SearchQuerySchema,
 } from "../schemas/movie.schema";
 import * as metadata from "../services/metadata";
+import type { TmdbList } from "../types/tmdb";
 
 const DETAILS_CACHE = "public, max-age=604800";
+const LIST_CACHE = "public, max-age=3600";
 const SEARCH_CACHE = "public, max-age=86400";
+// For results with missing data, so that clients ask again.
+const DEGRADED_CACHE = "no-store";
 
 const searchRoute = createRoute({
   method: "get",
@@ -34,6 +39,30 @@ const searchRoute = createRoute({
     },
   },
 });
+
+function createListRoute(list: TmdbList, summary: string) {
+  return createRoute({
+    method: "get",
+    path: `/${list}`,
+    tags: ["movies"],
+    summary,
+    request: { query: ListQuerySchema },
+    responses: {
+      200: {
+        description: "One page of movie results",
+        content: { "application/json": { schema: MovieSearchResponseSchema } },
+      },
+      400: {
+        description: "Validation error",
+        content: { "application/json": { schema: ErrorSchema } },
+      },
+      502: {
+        description: "Upstream error",
+        content: { "application/json": { schema: ErrorSchema } },
+      },
+    },
+  });
+}
 
 const detailsRoute = createRoute({
   method: "get",
@@ -61,11 +90,25 @@ const movies = createRouter();
 
 movies.openapi(searchRoute, async (c) => {
   const { title, year } = c.req.valid("query");
-  const { value, cacheStatus } = await metadata.searchMovies(c.env, title, year);
-  c.header("Cache-Control", SEARCH_CACHE);
+  const { value, cacheStatus, isComplete } = await metadata.searchMovies(c.env, title, year);
+  c.header("Cache-Control", isComplete ? SEARCH_CACHE : DEGRADED_CACHE);
   c.header("X-Cache", cacheStatus);
   return c.json({ results: value }, 200);
 });
+
+// The list routes must be registered before "/{id}", which would otherwise match them.
+for (const [list, summary] of [
+  ["popular", "List popular movies"],
+  ["trending", "List movies trending this week"],
+] as const) {
+  movies.openapi(createListRoute(list, summary), async (c) => {
+    const { page } = c.req.valid("query");
+    const { value, cacheStatus, isComplete } = await metadata.listMovies(c.env, list, page);
+    c.header("Cache-Control", isComplete ? LIST_CACHE : DEGRADED_CACHE);
+    c.header("X-Cache", cacheStatus);
+    return c.json({ results: value }, 200);
+  });
+}
 
 movies.openapi(detailsRoute, async (c) => {
   const { id } = c.req.valid("param");

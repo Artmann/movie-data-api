@@ -4,6 +4,7 @@ import type {
   MediaKind,
   TmdbGenre,
   TmdbGenreListResponse,
+  TmdbList,
   TmdbMovieDetails,
   TmdbMovieSearchResponse,
   TmdbSeasonDetails,
@@ -61,6 +62,21 @@ export async function searchMovies(
   return result ?? { results: [] };
 }
 
+function listPath(kind: MediaKind, list: TmdbList): string {
+  return list === "popular" ? `/${kind}/popular` : `/trending/${kind}/week`;
+}
+
+export async function listMovies(
+  apiKey: string,
+  list: TmdbList,
+  page: number,
+): Promise<TmdbMovieSearchResponse> {
+  const result = await fetchTmdb<TmdbMovieSearchResponse>(apiKey, listPath("movie", list), {
+    page,
+  });
+  return result ?? { results: [] };
+}
+
 export function getMovie(apiKey: string, id: string): Promise<TmdbMovieDetails | null> {
   return fetchTmdb<TmdbMovieDetails>(apiKey, `/movie/${id}`, {
     append_to_response: "videos",
@@ -76,6 +92,15 @@ export async function searchShows(
     query: title,
     first_air_date_year: year,
   });
+  return result ?? { results: [] };
+}
+
+export async function listShows(
+  apiKey: string,
+  list: TmdbList,
+  page: number,
+): Promise<TmdbShowSearchResponse> {
+  const result = await fetchTmdb<TmdbShowSearchResponse>(apiKey, listPath("tv", list), { page });
   return result ?? { results: [] };
 }
 

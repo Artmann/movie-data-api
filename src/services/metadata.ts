@@ -4,7 +4,7 @@ import { transformMovieDetails, transformMovieSearchItem } from "../transformers
 import { transformSeasonDetails } from "../transformers/season";
 import { transformShowDetails, transformShowSearchItem } from "../transformers/show";
 import type { Movie, Season, Show } from "../types/api";
-import type { MediaKind } from "../types/tmdb";
+import type { MediaKind, TmdbList } from "../types/tmdb";
 import { type CacheResult, fetchWithCache, getCacheStub, MAX_STALE_MS, TTL } from "./cache";
 import * as tmdb from "./tmdb";
 
@@ -14,18 +14,20 @@ interface SearchResults<T> {
   isComplete: boolean;
 }
 
+export type SearchCacheResult<T> = CacheResult<T[]> & Pick<SearchResults<T>, "isComplete">;
+
 async function fetchSearchWithCache<T>(
   env: Env,
   key: string,
   ttlSeconds: number,
   loader: () => Promise<SearchResults<T>>,
-): Promise<CacheResult<T[]>> {
+): Promise<SearchCacheResult<T>> {
   const cache = getCacheStub(env);
   const now = Date.now();
   const cached = await cache.get(key);
 
   if (cached && cached.expiresAt > now) {
-    return { value: JSON.parse(cached.value) as T[], cacheStatus: "HIT" };
+    return { value: JSON.parse(cached.value) as T[], cacheStatus: "HIT", isComplete: true };
   }
 
   try {
@@ -33,10 +35,10 @@ async function fetchSearchWithCache<T>(
     if (items.length > 0 && isComplete) {
       await cache.put(key, JSON.stringify(items), ttlSeconds);
     }
-    return { value: items, cacheStatus: "MISS" };
+    return { value: items, cacheStatus: "MISS", isComplete };
   } catch (err) {
     if (err instanceof UpstreamError && cached && now - cached.fetchedAt < MAX_STALE_MS) {
-      return { value: JSON.parse(cached.value) as T[], cacheStatus: "STALE" };
+      return { value: JSON.parse(cached.value) as T[], cacheStatus: "STALE", isComplete: true };
     }
     throw err;
   }
@@ -75,9 +77,20 @@ export function searchMovies(
   env: Env,
   title: string,
   year: number | undefined,
-): Promise<CacheResult<Movie[]>> {
+): Promise<SearchCacheResult<Movie>> {
   return fetchSearchWithCache(env, cacheKeys.movieSearch(title, year), TTL.search, async () => {
     const raw = await tmdb.searchMovies(env.TMDB_API_KEY, title, year);
+    return withGenreNames(env, "movie", raw.results, transformMovieSearchItem);
+  });
+}
+
+export function listMovies(
+  env: Env,
+  list: TmdbList,
+  page: number,
+): Promise<SearchCacheResult<Movie>> {
+  return fetchSearchWithCache(env, cacheKeys.movieList(list, page), TTL.list, async () => {
+    const raw = await tmdb.listMovies(env.TMDB_API_KEY, list, page);
     return withGenreNames(env, "movie", raw.results, transformMovieSearchItem);
   });
 }
@@ -93,9 +106,20 @@ export function searchShows(
   env: Env,
   title: string,
   year: number | undefined,
-): Promise<CacheResult<Show[]>> {
+): Promise<SearchCacheResult<Show>> {
   return fetchSearchWithCache(env, cacheKeys.showSearch(title, year), TTL.search, async () => {
     const raw = await tmdb.searchShows(env.TMDB_API_KEY, title, year);
+    return withGenreNames(env, "tv", raw.results, transformShowSearchItem);
+  });
+}
+
+export function listShows(
+  env: Env,
+  list: TmdbList,
+  page: number,
+): Promise<SearchCacheResult<Show>> {
+  return fetchSearchWithCache(env, cacheKeys.showList(list, page), TTL.list, async () => {
+    const raw = await tmdb.listShows(env.TMDB_API_KEY, list, page);
     return withGenreNames(env, "tv", raw.results, transformShowSearchItem);
   });
 }

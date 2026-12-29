@@ -14,6 +14,7 @@ export const MAX_STALE_MS = 30 * DAY_SECONDS * 1000;
 export const TTL = {
   details: WEEK_SECONDS,
   search: DAY_SECONDS,
+  list: 60 * 60,
 } as const;
 
 export function getCacheStub(env: Env) {

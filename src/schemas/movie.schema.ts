@@ -40,6 +40,20 @@ export const SearchQuerySchema = z.object({
     }),
 });
 
+// TMDB serves at most 500 pages of any list.
+export const ListQuerySchema = z.object({
+  page: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(500)
+    .default(1)
+    .openapi({
+      param: { name: "page", in: "query" },
+      example: 1,
+    }),
+});
+
 export const IdParamSchema = z.object({
   id: z
     .string()
