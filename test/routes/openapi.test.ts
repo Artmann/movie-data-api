@@ -22,9 +22,13 @@ describe("GET /openapi.json", () => {
     expect(doc.info.title).toBe("movie-data-api");
 
     const paths = Object.keys(doc.paths);
+    expect(paths).toContain("/movies/popular");
     expect(paths).toContain("/movies/search");
+    expect(paths).toContain("/movies/trending");
     expect(paths).toContain("/movies/{id}");
+    expect(paths).toContain("/shows/popular");
     expect(paths).toContain("/shows/search");
+    expect(paths).toContain("/shows/trending");
     expect(paths).toContain("/shows/{id}");
     expect(paths).toContain("/shows/{id}/seasons/{seasonNumber}");
     expect(paths).toContain("/healthz");

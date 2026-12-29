@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../../src/app";
 import { createMockEnv } from "../helpers/env";
 import { mockTmdbFetch, pathIs, pathStarts } from "../helpers/fetch-mock";
@@ -53,6 +53,7 @@ describe("GET /shows/search", () => {
     const res = await app.fetch(new Request("http://x/shows/search?title=thrones"), env);
 
     expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await res.json()).toEqual({ results: [{ ...gotResult, genres: [] }] });
     expect(store.size).toBe(0);
   });
@@ -61,6 +62,84 @@ describe("GET /shows/search", () => {
     const app = createApp();
     const { env } = createMockEnv();
     const res = await app.fetch(new Request("http://x/shows/search"), env);
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe.each([
+  { list: "popular", tmdbPath: "/3/tv/popular" },
+  { list: "trending", tmdbPath: "/3/trending/tv/week" },
+])("GET /shows/$list", ({ list, tmdbPath }) => {
+  const listRoutes = [
+    { match: pathIs(tmdbPath), body: gotSearch },
+    { match: pathIs("/3/genre/tv/list"), body: showGenres },
+  ];
+
+  it("returns transformed results with genre names", async () => {
+    const fetchMock = mockTmdbFetch(listRoutes);
+
+    const app = createApp();
+    const { env } = createMockEnv();
+    const res = await app.fetch(new Request(`http://x/shows/${list}`), env);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=3600");
+    expect(res.headers.get("x-cache")).toBe("MISS");
+    expect(await res.json()).toEqual({ results: [gotResult] });
+    expect(new URL(String(fetchMock.mock.calls[0]?.[0])).searchParams.get("page")).toBe("1");
+  });
+
+  it("passes the page on to TMDB and caches each page separately", async () => {
+    const fetchMock = mockTmdbFetch(listRoutes);
+
+    const app = createApp();
+    const { env } = createMockEnv();
+    await app.fetch(new Request(`http://x/shows/${list}`), env);
+    const second = await app.fetch(new Request(`http://x/shows/${list}?page=2`), env);
+    const third = await app.fetch(new Request(`http://x/shows/${list}?page=2`), env);
+
+    expect(second.headers.get("x-cache")).toBe("MISS");
+    expect(third.headers.get("x-cache")).toBe("HIT");
+    expect(third.headers.get("cache-control")).toBe("public, max-age=3600");
+    expect(await third.json()).toEqual({ results: [gotResult] });
+    expect(
+      fetchMock.mock.calls
+        .map((call) => new URL(String(call[0])))
+        .filter((url) => url.pathname === tmdbPath)
+        .map((url) => url.searchParams.get("page")),
+    ).toEqual(["1", "2"]);
+  });
+
+  it("refreshes a cached list after an hour", async () => {
+    mockTmdbFetch(listRoutes);
+
+    const app = createApp();
+    const { env } = createMockEnv();
+    await app.fetch(new Request(`http://x/shows/${list}`), env);
+
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61 * 60 * 1000);
+    const res = await app.fetch(new Request(`http://x/shows/${list}`), env);
+
+    expect(res.headers.get("x-cache")).toBe("MISS");
+  });
+
+  it("tells clients not to cache results without genres", async () => {
+    mockTmdbFetch([{ match: pathIs(tmdbPath), body: gotSearch }]);
+
+    const app = createApp();
+    const { env, store } = createMockEnv();
+    const res = await app.fetch(new Request(`http://x/shows/${list}`), env);
+
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual({ results: [{ ...gotResult, genres: [] }] });
+    expect(store.size).toBe(0);
+  });
+
+  it.each(["0", "501", "1.5", "abc"])("returns 400 when page is %s", async (page) => {
+    const app = createApp();
+    const { env } = createMockEnv();
+    const res = await app.fetch(new Request(`http://x/shows/${list}?page=${page}`), env);
 
     expect(res.status).toBe(400);
   });
