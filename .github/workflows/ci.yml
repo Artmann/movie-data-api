@@ -27,6 +27,12 @@ jobs:
         with:
           node-version: 22
 
+      # The npm bundled with Node 22 crashes while resolving Vitest's peer
+      # dependencies ("Cannot read properties of null (reading 'edgesOut')").
+      - if: matrix.runtime == 'node'
+        name: Update npm
+        run: npm install --global npm@11.21.3
+
       - name: Install dependencies
         run: ${{ matrix.runtime == 'bun' && 'bun install --frozen-lockfile' || 'npm install' }}
 
@@ -53,6 +59,12 @@ jobs:
         with:
           node-version: 22
 
+      # The npm bundled with Node 22 crashes while resolving Vitest's peer
+      # dependencies ("Cannot read properties of null (reading 'edgesOut')").
+      - if: matrix.runtime == 'node'
+        name: Update npm
+        run: npm install --global npm@11.21.3
+
       - name: Install dependencies
         run: ${{ matrix.runtime == 'bun' && 'bun install --frozen-lockfile' || 'npm install' }}
 
@@ -78,6 +90,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      # The npm bundled with Node 22 crashes while resolving Vitest's peer
+      # dependencies ("Cannot read properties of null (reading 'edgesOut')").
+      - if: matrix.runtime == 'node'
+        name: Update npm
+        run: npm install --global npm@11.21.3
 
       - name: Install dependencies
         run: ${{ matrix.runtime == 'bun' && 'bun install --frozen-lockfile' || 'npm install' }}
