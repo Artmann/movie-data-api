@@ -120,7 +120,7 @@ shows.openapi(searchRoute, async (c) => {
 
 // The list routes must be registered before "/{id}", which would otherwise match them.
 for (const [list, summary] of [
-  ["popular", "List popular shows"],
+  ["popular", "List the shows of the last three years with the most votes"],
   ["trending", "List shows trending this week"],
 ] as const) {
   shows.openapi(createListRoute(list, summary), async (c) => {

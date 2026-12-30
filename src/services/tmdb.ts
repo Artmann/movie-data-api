@@ -62,6 +62,33 @@ export async function searchMovies(
   return result ?? { results: [] };
 }
 
+// TMDB's own popularity follows the last few days, just like its trending list.
+// Votes add up over a title's whole life, so the most voted titles of the last
+// years show what has been popular for longer. The newest are left to trending.
+const POPULAR_FROM_MONTHS_AGO = 36;
+const POPULAR_UNTIL_MONTHS_AGO = 6;
+
+// News, reality, soap and talk.
+const SHOW_GENRES_NOT_POPULAR = "10763|10764|10766|10767";
+
+function monthsAgo(months: number): string {
+  const date = new Date(Date.now());
+  // From the first of the month, because not every month has a 31st.
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() - months);
+  return date.toISOString().slice(0, 10);
+}
+
+function popularQuery(kind: MediaKind): Record<string, QueryValue> {
+  const released = kind === "movie" ? "primary_release_date" : "first_air_date";
+  return {
+    [`${released}.gte`]: monthsAgo(POPULAR_FROM_MONTHS_AGO),
+    [`${released}.lte`]: monthsAgo(POPULAR_UNTIL_MONTHS_AGO),
+    sort_by: "vote_count.desc",
+    without_genres: kind === "tv" ? SHOW_GENRES_NOT_POPULAR : undefined,
+  };
+}
+
 // A list always exists, so a 404 is an upstream failure rather than an empty page.
 async function fetchList<T>(
   apiKey: string,
@@ -69,8 +96,10 @@ async function fetchList<T>(
   list: TmdbList,
   page: number,
 ): Promise<T> {
-  const path = list === "popular" ? `/${kind}/popular` : `/trending/${kind}/week`;
-  const result = await fetchTmdb<T>(apiKey, path, { page });
+  const result =
+    list === "popular"
+      ? await fetchTmdb<T>(apiKey, `/discover/${kind}`, { ...popularQuery(kind), page })
+      : await fetchTmdb<T>(apiKey, `/trending/${kind}/week`, { page });
   if (!result) {
     throw new UpstreamError("TMDB returned 404");
   }
