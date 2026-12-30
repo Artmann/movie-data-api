@@ -98,7 +98,7 @@ movies.openapi(searchRoute, async (c) => {
 
 // The list routes must be registered before "/{id}", which would otherwise match them.
 for (const [list, summary] of [
-  ["popular", "List popular movies"],
+  ["popular", "List the movies of the last three years with the most votes"],
   ["trending", "List movies trending this week"],
 ] as const) {
   movies.openapi(createListRoute(list, summary), async (c) => {

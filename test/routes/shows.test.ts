@@ -68,7 +68,7 @@ describe("GET /shows/search", () => {
 });
 
 describe.each([
-  { list: "popular", tmdbPath: "/3/tv/popular" },
+  { list: "popular", tmdbPath: "/3/discover/tv" },
   { list: "trending", tmdbPath: "/3/trending/tv/week" },
 ])("GET /shows/$list", ({ list, tmdbPath }) => {
   const listRoutes = [
@@ -172,6 +172,28 @@ describe.each([
     const res = await app.fetch(new Request(`http://x/shows/${list}?page=${page}`), env);
 
     expect(res.status).toBe(400);
+  });
+});
+
+describe("GET /shows/popular", () => {
+  it("asks for the most voted shows released six months to three years ago", async () => {
+    const fetchMock = mockTmdbFetch([{ match: pathIs("/3/discover/tv"), body: gotSearch }]);
+    vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2026, 7, 31));
+
+    const app = createApp();
+    const { env } = createMockEnv();
+    await app.fetch(new Request("http://x/shows/popular"), env);
+
+    const { api_key: _apiKey, ...query } = Object.fromEntries(
+      new URL(String(fetchMock.mock.calls[0]?.[0])).searchParams,
+    );
+    expect(query).toEqual({
+      "first_air_date.gte": "2023-08-01",
+      "first_air_date.lte": "2026-02-01",
+      page: "1",
+      sort_by: "vote_count.desc",
+      without_genres: "10763|10764|10766|10767",
+    });
   });
 });
 
